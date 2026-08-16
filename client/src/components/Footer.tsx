@@ -95,7 +95,7 @@ export default function Footer() {
                 <div className="space-y-4 text-lg">
 
                   <div className="flex items-center gap-3 text-background/75">
-                    <Mail className="w-5 h-5 text-green-500" />
+                    <Mail className="w-5 h-5 text-red-500" />
                     <span>contato@acaoindigena.com</span>
                   </div>
                     <a
@@ -104,7 +104,7 @@ export default function Footer() {
                         rel="noopener noreferrer"
                         className="flex items-center gap-3 text-background/75 hover:text-primary transition-colors"
                     >
-                        <Instagram className="w-5 h-5 text-green-500" />
+                        <Instagram className="w-5 h-5 text-red-500" />
                         <span>@asie.ufr</span>
                     </a>
                     <a
@@ -113,7 +113,7 @@ export default function Footer() {
                         rel="noopener noreferrer"
                         className="flex items-center gap-3 text-background/75 hover:text-primary transition-colors"
                     >
-                        <MapPin className="w-5 h-5 text-green-500" />
+                        <MapPin className="w-5 h-5 text-red-500" />
                         <span>Universidade Federal de Rondonópolis - MT</span>
                     </a>
 

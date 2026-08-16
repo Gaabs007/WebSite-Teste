@@ -40,19 +40,12 @@ export default function Podcasts() {
               </CardHeader>
               <CardContent>
                 {selectedPodcast.mediaType === "audio" ? (
-                  <iframe data-testid="embed-iframe"
-                          //style="border-radius:12px" 
-                          src={selectedPodcast.mediaUrl}
-                          width="100%" height="352" 
-                          frameBorder="0" 
-                          //allowfullscreen="" 
-                          allow="autoplay; 
-                          clipboard-write; 
-                          encrypted-media; 
-                          fullscreen; 
-                          picture-in-picture" 
-                          loading="lazy">
-                  </iframe>
+                  <iframe
+                    className="w-full h-24 rounded-lg border-0 mb-4"
+                    src={selectedPodcast.mediaUrl}
+                    title={selectedPodcast.title}
+                    allow="autoplay"
+                  />
                 ) : (
                   <iframe
                     className="w-full aspect-video rounded-lg mb-4"
@@ -93,10 +86,10 @@ export default function Podcasts() {
               >
                 {podcast.thumbnailUrl && (
                   <div className="w-full bg-foreground/10 flex items-center justify-center p-4">
-                    <img
+                    <iframe
+                      className="w-full h-52 border-0"
                       src={podcast.thumbnailUrl}
-                      alt={podcast.title}
-                      className="max-h-64 w-auto object-contain"
+                      title={podcast.title}
                     />
                   </div>
                 )}

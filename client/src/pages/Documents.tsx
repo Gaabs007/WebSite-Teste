@@ -27,7 +27,7 @@ export default function Documents() {
         {/* Header */}
         <div className="mb-12">
           <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground mb-4">
-            Documentos
+            Acervo
           </h1>
 
           <p className="text-lg text-foreground/80 max-w-2xl">

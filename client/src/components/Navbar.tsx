@@ -11,12 +11,12 @@ export default function Navbar() {
   const navLinks = [
     { href: "/podcasts", label: "Podcasts" },
     { href: "/album", label: "Álbum" },
-    { href: "/documentos", label: "Documentos" },
+    { href: "/Documentos", label: "Acervo" },
     { href: "/sobre", label: "Sobre" },
   ];
 
   return (
-    <nav className="fixed top-0 left-0 right-0 bg-green-700 border-b border-green-800 z-50 shadow-lg">
+    <nav className="fixed top-0 left-0 right-0 bg-red-800 border-b border-red-800 z-50 shadow-lg">
       <div className="container flex items-center justify-between h-20">
 
         {/* Logo */}
@@ -50,12 +50,12 @@ export default function Navbar() {
 
         {/* Auth Section */}
         <div className="hidden md:flex items-center gap-4">
-          {user && (
+          {user?.id && (
             <Button
               variant="secondary"
               size="sm"
               onClick={() => logout()}
-              className="bg-white text-green-700 hover:bg-green-50"
+              className="bg-white text-red-700 hover:bg-green-50"
             >
               Sair
             </Button>
@@ -102,7 +102,7 @@ export default function Navbar() {
                 </div>
               </Link>
 
-              {user && (
+              {user?.id && (
                 <Button
                   variant="secondary"
                   size="sm"

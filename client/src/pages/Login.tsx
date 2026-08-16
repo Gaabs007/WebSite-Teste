@@ -27,14 +27,12 @@ export default function Login() {
         },
         body: JSON.stringify({ username, password }),
       });
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          setLocation("/admin");
-        } else {
-          setError("Login inválido");
-        }
+      if (!response.ok) {
+        setError("Login inválido");
+        return;
       }
+
+      setLocation("/admin");
     } catch (err) {
       setError("Erro ao conectar com o servidor");
       console.error("Login error:", err);

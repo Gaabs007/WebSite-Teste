@@ -53,7 +53,7 @@ export default function AdminDashboard() {
           <TabsList className="grid w-full grid-cols-2 md:grid-cols-4">
             <TabsTrigger value="podcasts">Podcasts</TabsTrigger>
             <TabsTrigger value="album">Álbum</TabsTrigger>
-            <TabsTrigger value="documents">Documentos</TabsTrigger>
+            <TabsTrigger value="documents">Acervo</TabsTrigger>
             <TabsTrigger value="team">Equipe</TabsTrigger>
           </TabsList>
 
