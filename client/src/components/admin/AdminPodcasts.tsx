@@ -1,13 +1,31 @@
-import { trpc } from "@/lib/trpc";
+import { ExternalMediaField } from "@/components/admin/ExternalMediaField";
+import { FileUploadField } from "@/components/admin/FileUploadField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Music, Plus, Edit2, Trash2, Loader2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useAdminCrud } from "@/hooks/useAdminCrud";
+import type { UploadedFileRef } from "@/lib/uploadFile";
+import { trpc } from "@/lib/trpc";
+import { Edit2, Loader2, Music, Plus, Trash2 } from "lucide-react";
+
+type PodcastForm = {
+  title: string;
+  description: string;
+  mediaType: "audio" | "video";
+  mediaFiles: UploadedFileRef[];
+  thumbnailFiles: UploadedFileRef[];
+};
+
+const emptyForm: PodcastForm = {
+  title: "",
+  description: "",
+  mediaType: "audio",
+  mediaFiles: [],
+  thumbnailFiles: [],
+};
 
 export default function AdminPodcasts() {
   const { data: podcasts = [], isLoading, refetch } = trpc.podcasts.list.useQuery();
@@ -15,68 +33,76 @@ export default function AdminPodcasts() {
   const updateMutation = trpc.podcasts.update.useMutation();
   const deleteMutation = trpc.podcasts.delete.useMutation();
 
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    mediaUrl: "",
-    mediaType: "audio" as "audio" | "video",
-    thumbnailUrl: "",
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      if (editingId) {
-        await updateMutation.mutateAsync({
-          id: editingId,
-          ...formData,
-        });
-        toast.success("Podcast atualizado com sucesso!");
-      } else {
-        await createMutation.mutateAsync(formData);
-        toast.success("Podcast criado com sucesso!");
-      }
-      setOpen(false);
-      setFormData({
-        title: "",
-        description: "",
-        mediaUrl: "",
-        mediaType: "audio",
-        thumbnailUrl: "",
-      });
-      setEditingId(null);
-      refetch();
-    } catch (error) {
-      toast.error("Erro ao salvar podcast");
-      console.error(error);
-    }
-  };
-
-  const handleEdit = (podcast: typeof podcasts[0]) => {
-    setFormData({
+  const {
+    open,
+    setOpen,
+    editingId,
+    formData,
+    setFormData,
+    openCreate,
+    openEdit,
+    handleSubmit,
+    handleDelete,
+    isSaving,
+  } = useAdminCrud<(typeof podcasts)[number], PodcastForm, any, any>({
+    emptyForm,
+    createMutation,
+    updateMutation,
+    deleteMutation,
+    refetch,
+    toCreatePayload: (form) => {
+      if (!form.mediaFiles[0]) return null;
+      return {
+        title: form.title,
+        description: form.description,
+        mediaType: form.mediaType,
+        mediaFileId: form.mediaFiles[0].id,
+        thumbnailFileId: form.thumbnailFiles[0]?.id,
+      };
+    },
+    toUpdatePayload: (id, form) => {
+      if (!form.mediaFiles[0]) return null;
+      return {
+        id,
+        title: form.title,
+        description: form.description,
+        mediaType: form.mediaType,
+        mediaFileId: form.mediaFiles[0].id,
+        thumbnailFileId: form.thumbnailFiles[0]?.id ?? null,
+      };
+    },
+    toEditForm: (podcast) => ({
       title: podcast.title,
       description: podcast.description || "",
-      mediaUrl: podcast.mediaUrl,
-      mediaType: podcast.mediaType as "audio" | "video",
-      thumbnailUrl: podcast.thumbnailUrl || "",
-    });
-    setEditingId(podcast.id);
-    setOpen(true);
-  };
-
-  const handleDelete = async (id: number) => {
-    if (confirm("Tem certeza que deseja deletar este podcast?")) {
-      try {
-        await deleteMutation.mutateAsync(id);
-        toast.success("Podcast deletado com sucesso!");
-        refetch();
-      } catch (error) {
-        toast.error("Erro ao deletar podcast");
-      }
-    }
-  };
+      mediaType: podcast.mediaType,
+      mediaFiles: [
+        {
+          id: podcast.mediaFileId,
+          url: podcast.mediaUrl,
+          originalName: podcast.mediaFile.originalName,
+        },
+      ],
+      thumbnailFiles:
+        podcast.thumbnailFileId && podcast.thumbnailUrl
+          ? [
+              {
+                id: podcast.thumbnailFileId,
+                url: podcast.thumbnailUrl,
+                originalName: podcast.thumbnailFile?.originalName,
+              },
+            ]
+          : [],
+    }),
+    labels: {
+      createSuccess: "Podcast criado com sucesso!",
+      updateSuccess: "Podcast atualizado com sucesso!",
+      deleteSuccess: "Podcast deletado com sucesso!",
+      saveError: "Erro ao salvar podcast",
+      deleteError: "Erro ao deletar podcast",
+      validationError:
+        "Selecione o arquivo de áudio ou vincule a URL do YouTube",
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -84,23 +110,12 @@ export default function AdminPodcasts() {
         <h2 className="text-2xl font-bold">Gerenciar Podcasts</h2>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button
-              onClick={() => {
-                setEditingId(null);
-                setFormData({
-                  title: "",
-                  description: "",
-                  mediaUrl: "",
-                  mediaType: "audio",
-                  thumbnailUrl: "",
-                });
-              }}
-            >
+            <Button onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Novo Podcast
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
                 {editingId ? "Editar Podcast" : "Criar Novo Podcast"}
@@ -134,49 +149,68 @@ export default function AdminPodcasts() {
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Tipo de Mídia</label>
-                <Select value={formData.mediaType} onValueChange={(value) =>
-                  setFormData({ ...formData, mediaType: value as "audio" | "video" })
-                }>
+                <Select
+                  value={formData.mediaType}
+                  onValueChange={(value) =>
+                    setFormData({
+                      ...formData,
+                      mediaType: value as "audio" | "video",
+                      mediaFiles: [],
+                    })
+                  }
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="audio">Áudio</SelectItem>
-                    <SelectItem value="video">Vídeo</SelectItem>
+                    <SelectItem value="video">Vídeo (YouTube)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">URL da Mídia</label>
-                <Input
+
+              {formData.mediaType === "video" ? (
+                <ExternalMediaField
+                  label="Vídeo no YouTube"
                   required
-                  type="url"
-                  value={formData.mediaUrl}
-                  onChange={(e) =>
-                    setFormData({ ...formData, mediaUrl: e.target.value })
+                  providerHint="youtube"
+                  value={formData.mediaFiles}
+                  onChange={(mediaFiles) =>
+                    setFormData({ ...formData, mediaFiles })
                   }
-                  placeholder="https://example.com/podcast.mp3"
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">URL da Thumbnail (opcional)</label>
-                <Input
-                  type="url"
-                  value={formData.thumbnailUrl}
-                  onChange={(e) =>
-                    setFormData({ ...formData, thumbnailUrl: e.target.value })
+              ) : (
+                <FileUploadField
+                  label="Arquivo de áudio"
+                  required
+                  folder="podcasts/media"
+                  accept="audio/*"
+                  value={formData.mediaFiles}
+                  onChange={(mediaFiles) =>
+                    setFormData({ ...formData, mediaFiles })
                   }
-                  placeholder="https://example.com/thumbnail.jpg"
+                  hint="Arraste o arquivo de áudio ou clique para selecionar"
                 />
-              </div>
+              )}
+
+              <FileUploadField
+                label="Thumbnail (opcional)"
+                folder="podcasts/thumbnails"
+                accept="image/*"
+                value={formData.thumbnailFiles}
+                onChange={(thumbnailFiles) =>
+                  setFormData({ ...formData, thumbnailFiles })
+                }
+              />
               <div className="flex gap-2 justify-end">
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
-                  {createMutation.isPending || updateMutation.isPending ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : null}
+                <Button
+                  type="submit"
+                  disabled={isSaving || formData.mediaFiles.length === 0}
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                   {editingId ? "Atualizar" : "Criar"}
                 </Button>
               </div>
@@ -209,17 +243,18 @@ export default function AdminPodcasts() {
                     </CardDescription>
                   </div>
                   <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleEdit(podcast)}
-                    >
+                    <Button size="sm" variant="outline" onClick={() => openEdit(podcast)}>
                       <Edit2 className="w-4 h-4" />
                     </Button>
                     <Button
                       size="sm"
                       variant="destructive"
-                      onClick={() => handleDelete(podcast.id)}
+                      onClick={() =>
+                        handleDelete(
+                          podcast.id,
+                          "Tem certeza que deseja deletar este podcast?"
+                        )
+                      }
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>

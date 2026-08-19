@@ -1,12 +1,27 @@
-import { trpc } from "@/lib/trpc";
+import { FileUploadField } from "@/components/admin/FileUploadField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Users, Plus, Edit2, Trash2, Loader2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { useAdminCrud } from "@/hooks/useAdminCrud";
+import type { UploadedFileRef } from "@/lib/uploadFile";
+import { trpc } from "@/lib/trpc";
+import { Edit2, Loader2, Plus, Trash2, Users } from "lucide-react";
+
+type TeamForm = {
+  name: string;
+  role: string;
+  description: string;
+  photoFiles: UploadedFileRef[];
+};
+
+const emptyForm: TeamForm = {
+  name: "",
+  role: "",
+  description: "",
+  photoFiles: [],
+};
 
 export default function AdminTeam() {
   const { data: members = [], isLoading, refetch } = trpc.teamMembers.list.useQuery();
@@ -14,64 +29,63 @@ export default function AdminTeam() {
   const updateMutation = trpc.teamMembers.update.useMutation();
   const deleteMutation = trpc.teamMembers.delete.useMutation();
 
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [formData, setFormData] = useState({
-    name: "",
-    role: "",
-    description: "",
-    photoUrl: "",
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      if (editingId) {
-        await updateMutation.mutateAsync({
-          id: editingId,
-          ...formData,
-        });
-        toast.success("Integrante atualizado com sucesso!");
-      } else {
-        await createMutation.mutateAsync(formData);
-        toast.success("Integrante criado com sucesso!");
-      }
-      setOpen(false);
-      setFormData({
-        name: "",
-        role: "",
-        description: "",
-        photoUrl: "",
-      });
-      setEditingId(null);
-      refetch();
-    } catch (error) {
-      toast.error("Erro ao salvar integrante");
-    }
-  };
-
-  const handleEdit = (member: typeof members[0]) => {
-    setFormData({
+  const {
+    open,
+    setOpen,
+    editingId,
+    formData,
+    setFormData,
+    openCreate,
+    openEdit,
+    handleSubmit,
+    handleDelete,
+    isSaving,
+  } = useAdminCrud<(typeof members)[number], TeamForm, any, any>({
+    emptyForm,
+    createMutation,
+    updateMutation,
+    deleteMutation,
+    refetch,
+    toCreatePayload: (form) => {
+      if (!form.photoFiles[0]) return null;
+      return {
+        name: form.name,
+        role: form.role,
+        description: form.description,
+        photoFileId: form.photoFiles[0].id,
+      };
+    },
+    toUpdatePayload: (id, form) => {
+      if (!form.photoFiles[0]) return null;
+      return {
+        id,
+        name: form.name,
+        role: form.role,
+        description: form.description,
+        photoFileId: form.photoFiles[0].id,
+      };
+    },
+    toEditForm: (member) => ({
       name: member.name,
       role: member.role,
       description: member.description || "",
-      photoUrl: member.photoUrl,
-    });
-    setEditingId(member.id);
-    setOpen(true);
-  };
-
-  const handleDelete = async (id: number) => {
-    if (confirm("Tem certeza que deseja deletar este integrante?")) {
-      try {
-        await deleteMutation.mutateAsync(id);
-        toast.success("Integrante deletado com sucesso!");
-        refetch();
-      } catch (error) {
-        toast.error("Erro ao deletar integrante");
-      }
-    }
-  };
+      photoFiles: [
+        {
+          id: member.photoFileId,
+          url: member.photoUrl,
+          originalName: member.photoFile.originalName,
+        },
+      ],
+    }),
+    labels: {
+      createSuccess: "Integrante criado com sucesso!",
+      updateSuccess: "Integrante atualizado com sucesso!",
+      deleteSuccess: "Integrante deletado com sucesso!",
+      saveError: "Erro ao salvar integrante",
+      deleteError: "Erro ao deletar integrante",
+      validationError: "Envie a foto do integrante",
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -79,22 +93,12 @@ export default function AdminTeam() {
         <h2 className="text-2xl font-bold">Gerenciar Equipe</h2>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button
-              onClick={() => {
-                setEditingId(null);
-                setFormData({
-                  name: "",
-                  role: "",
-                  description: "",
-                  photoUrl: "",
-                });
-              }}
-            >
+            <Button onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Novo Integrante
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
                 {editingId ? "Editar Integrante" : "Adicionar Novo Integrante"}
@@ -137,26 +141,25 @@ export default function AdminTeam() {
                   rows={3}
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">URL da Foto</label>
-                <Input
-                  required
-                  type="url"
-                  value={formData.photoUrl}
-                  onChange={(e) =>
-                    setFormData({ ...formData, photoUrl: e.target.value })
-                  }
-                  placeholder="https://example.com/photo.jpg"
-                />
-              </div>
+              <FileUploadField
+                label="Foto"
+                required
+                folder="team"
+                accept="image/*"
+                value={formData.photoFiles}
+                onChange={(photoFiles) =>
+                  setFormData({ ...formData, photoFiles })
+                }
+              />
               <div className="flex gap-2 justify-end">
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
-                  {createMutation.isPending || updateMutation.isPending ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : null}
+                <Button
+                  type="submit"
+                  disabled={isSaving || formData.photoFiles.length === 0}
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                   {editingId ? "Atualizar" : "Adicionar"}
                 </Button>
               </div>
@@ -196,17 +199,18 @@ export default function AdminTeam() {
                     </CardDescription>
                   </div>
                   <div className="flex gap-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleEdit(member)}
-                    >
+                    <Button size="sm" variant="outline" onClick={() => openEdit(member)}>
                       <Edit2 className="w-3 h-3" />
                     </Button>
                     <Button
                       size="sm"
                       variant="destructive"
-                      onClick={() => handleDelete(member.id)}
+                      onClick={() =>
+                        handleDelete(
+                          member.id,
+                          "Tem certeza que deseja deletar este integrante?"
+                        )
+                      }
                     >
                       <Trash2 className="w-3 h-3" />
                     </Button>

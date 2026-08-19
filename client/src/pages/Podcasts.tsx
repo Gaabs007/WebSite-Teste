@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Music, Play, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { toYoutubeEmbedUrl } from "@/lib/uploadFile";
 
 export default function Podcasts() {
   const { data: podcasts = [], isLoading } = trpc.podcasts.list.useQuery();
@@ -10,7 +11,6 @@ export default function Podcasts() {
   return (
     <div className="min-h-screen pt-24 pb-12">
       <div className="container">
-        {/* Header */}
         <div className="mb-12">
           <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground mb-4">
             Podcasts
@@ -20,7 +20,6 @@ export default function Podcasts() {
           </p>
         </div>
 
-        {/* Player Modal */}
         {selectedPodcast && (
           <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4">
             <Card className="w-full max-w-2xl">
@@ -40,16 +39,16 @@ export default function Podcasts() {
               </CardHeader>
               <CardContent>
                 {selectedPodcast.mediaType === "audio" ? (
-                  <iframe
-                    className="w-full h-24 rounded-lg border-0 mb-4"
+                  <audio
+                    className="w-full mb-4"
                     src={selectedPodcast.mediaUrl}
-                    title={selectedPodcast.title}
-                    allow="autoplay"
+                    controls
+                    autoPlay
                   />
                 ) : (
                   <iframe
                     className="w-full aspect-video rounded-lg mb-4"
-                    src={selectedPodcast.mediaUrl}
+                    src={toYoutubeEmbedUrl(selectedPodcast.mediaUrl)}
                     title="YouTube video player"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
@@ -67,7 +66,6 @@ export default function Podcasts() {
           </div>
         )}
 
-        {/* Podcasts Grid */}
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -83,44 +81,41 @@ export default function Podcasts() {
               <Card
                 key={podcast.id}
                 className="overflow-hidden hover:shadow-lg transition-shadow cursor-pointer border-2 border-transparent hover:border-primary/50"
+                onClick={() => setSelectedPodcast(podcast)}
               >
-                {podcast.thumbnailUrl && (
-                  <div className="w-full bg-foreground/10 flex items-center justify-center p-4">
-                    <iframe
-                      className="w-full h-52 border-0"
+                {podcast.thumbnailUrl ? (
+                  <div className="w-full h-52 bg-foreground/10 overflow-hidden">
+                    <img
+                      className="w-full h-full object-cover"
                       src={podcast.thumbnailUrl}
-                      title={podcast.title}
+                      alt={podcast.title}
                     />
+                  </div>
+                ) : podcast.mediaType === "video" ? (
+                  <div className="w-full aspect-video bg-foreground/10 overflow-hidden pointer-events-none">
+                    <iframe
+                      className="w-full h-full border-0"
+                      src={toYoutubeEmbedUrl(podcast.mediaUrl)}
+                      title={podcast.title}
+                      tabIndex={-1}
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full h-40 bg-foreground/5 flex items-center justify-center">
+                    <Music className="w-10 h-10 text-primary/50" />
                   </div>
                 )}
                 <CardHeader>
                   <div className="flex items-start gap-3">
-                    {!podcast.thumbnailUrl && (
-                      <div className="w-10 h-10 bg-primary/20 rounded-lg flex items-center justify-center flex-shrink-0">
-                        <Music className="w-5 h-5 text-primary" />
-                      </div>
-                    )}
                     <div className="flex-1">
                       <CardTitle className="text-lg">{podcast.title}</CardTitle>
-                      <CardDescription className="text-sm">
-                        {podcast.mediaType === "audio" ? "🎙️ Áudio" : "🎬 Vídeo"}
+                      <CardDescription className="mt-1 line-clamp-2">
+                        {podcast.description}
                       </CardDescription>
                     </div>
+                    <Play className="w-5 h-5 text-primary shrink-0 mt-1" />
                   </div>
                 </CardHeader>
-                <CardContent>
-                  <p className="text-foreground/80 text-sm mb-4 line-clamp-3">
-                    {podcast.description || "Sem descrição disponível"}
-                  </p>
-                  <Button
-                    onClick={() => setSelectedPodcast(podcast)}
-                    className="w-full"
-                    size="sm"
-                  >
-                    <Play className="w-4 h-4 mr-2" />
-                    Reproduzir
-                  </Button>
-                </CardContent>
               </Card>
             ))}
           </div>

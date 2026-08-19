@@ -1,28 +1,25 @@
-import { trpc } from "@/lib/trpc";
+import { FileUploadField } from "@/components/admin/FileUploadField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Image as ImageIcon, Plus, Edit2, Trash2, Loader2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { useAdminCrud } from "@/hooks/useAdminCrud";
+import type { UploadedFileRef } from "@/lib/uploadFile";
+import { trpc } from "@/lib/trpc";
+import { Edit2, Image as ImageIcon, Loader2, Plus, Trash2 } from "lucide-react";
 
-function normalizeImages(value: any): string[] {
-  if (!value) return [];
-  if (Array.isArray(value)) return value;
+type AlbumForm = {
+  title: string;
+  description: string;
+  images: UploadedFileRef[];
+};
 
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-
-  return [];
-}
+const emptyForm: AlbumForm = {
+  title: "",
+  description: "",
+  images: [],
+};
 
 export default function AdminAlbum() {
   const { data: posts = [], isLoading, refetch } = trpc.albumPosts.list.useQuery();
@@ -30,72 +27,58 @@ export default function AdminAlbum() {
   const updateMutation = trpc.albumPosts.update.useMutation();
   const deleteMutation = trpc.albumPosts.delete.useMutation();
 
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    imageUrls: "",
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const imageUrls = formData.imageUrls
-        .split("\n")
-        .map((url) => url.trim())
-        .filter(Boolean);
-
-      if (editingId) {
-        await updateMutation.mutateAsync({
-          id: editingId,
-          title: formData.title,
-          description: formData.description,
-          imageUrls, 
-        });
-        toast.success("Postagem atualizada com sucesso!");
-      } else {
-        await createMutation.mutateAsync({
-          title: formData.title,
-          description: formData.description,
-          imageUrls,
-        });
-        toast.success("Postagem criada com sucesso!");
-      }
-      setOpen(false);
-      setFormData({
-        title: "",
-        description: "",
-        imageUrls: "",
-      });
-      setEditingId(null);
-      refetch();
-    } catch (error) {
-      toast.error("Erro ao salvar postagem");
-    }
-  };
-
-  const handleEdit = (post: typeof posts[0]) => {
-    setFormData({
+  const {
+    open,
+    setOpen,
+    editingId,
+    formData,
+    setFormData,
+    openCreate,
+    openEdit,
+    handleSubmit,
+    handleDelete,
+    isSaving,
+  } = useAdminCrud<(typeof posts)[number], AlbumForm, any, any>({
+    emptyForm,
+    createMutation,
+    updateMutation,
+    deleteMutation,
+    refetch,
+    toCreatePayload: (form) => {
+      if (form.images.length === 0) return null;
+      return {
+        title: form.title,
+        description: form.description,
+        imageFileIds: form.images.map((file) => file.id),
+      };
+    },
+    toUpdatePayload: (id, form) => {
+      if (form.images.length === 0) return null;
+      return {
+        id,
+        title: form.title,
+        description: form.description,
+        imageFileIds: form.images.map((file) => file.id),
+      };
+    },
+    toEditForm: (post) => ({
       title: post.title,
       description: post.description || "",
-      imageUrls: post.imageUrls.join("\n"),
-    });
-    setEditingId(post.id);
-    setOpen(true);
-  };
-
-  const handleDelete = async (id: number) => {
-    if (confirm("Tem certeza que deseja deletar esta postagem?")) {
-      try {
-        await deleteMutation.mutateAsync(id);
-        toast.success("Postagem deletada com sucesso!");
-        refetch();
-      } catch (error) {
-        toast.error("Erro ao deletar postagem");
-      }
-    }
-  };
+      images: (post.imageFiles ?? []).map((file) => ({
+        id: file.id,
+        url: file.url,
+        originalName: file.originalName,
+      })),
+    }),
+    labels: {
+      createSuccess: "Postagem criada com sucesso!",
+      updateSuccess: "Postagem atualizada com sucesso!",
+      deleteSuccess: "Postagem deletada com sucesso!",
+      saveError: "Erro ao salvar postagem",
+      deleteError: "Erro ao deletar postagem",
+      validationError: "Envie pelo menos uma imagem",
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -103,21 +86,12 @@ export default function AdminAlbum() {
         <h2 className="text-2xl font-bold">Gerenciar Álbum</h2>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button
-              onClick={() => {
-                setEditingId(null);
-                setFormData({
-                  title: "",
-                  description: "",
-                  imageUrls: "",
-                });
-              }}
-            >
+            <Button onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Nova Postagem
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl overflow-hidden">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
             <DialogHeader>
               <DialogTitle>
                 {editingId ? "Editar Postagem" : "Criar Nova Postagem"}
@@ -150,29 +124,25 @@ export default function AdminAlbum() {
                   rows={3}
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  URLs das Imagens (uma por linha)
-                </label>
-                <Textarea
-                  required
-                  value={formData.imageUrls}
-                  className="w-full break-all whitespace-pre-wrap overflow-x-hidden"
-                  onChange={(e) =>
-                    setFormData({ ...formData, imageUrls: e.target.value })
-                  }
-                  placeholder="https://example.com/image1.jpg&#10;https://example.com/image2.jpg"
-                  rows={5}
-                />
-              </div>
+              <FileUploadField
+                label="Imagens"
+                required
+                multiple
+                folder="album"
+                accept="image/*"
+                value={formData.images}
+                onChange={(images) => setFormData({ ...formData, images })}
+                hint="Você pode selecionar várias imagens de uma vez"
+              />
               <div className="flex gap-2 justify-end">
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
-                  {createMutation.isPending || updateMutation.isPending ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : null}
+                <Button
+                  type="submit"
+                  disabled={isSaving || formData.images.length === 0}
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                   {editingId ? "Atualizar" : "Criar"}
                 </Button>
               </div>
@@ -195,7 +165,7 @@ export default function AdminAlbum() {
       ) : (
         <div className="space-y-4">
           {posts.map((post) => {
-            const images = normalizeImages(post.imageUrls);
+            const images = post.imageUrls ?? [];
             return (
               <Card key={post.id} className="overflow-hidden">
                 <CardHeader>
@@ -207,17 +177,18 @@ export default function AdminAlbum() {
                       </CardDescription>
                     </div>
                     <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleEdit(post)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => openEdit(post)}>
                         <Edit2 className="w-4 h-4" />
                       </Button>
                       <Button
                         size="sm"
                         variant="destructive"
-                        onClick={() => handleDelete(post.id)}
+                        onClick={() =>
+                          handleDelete(
+                            post.id,
+                            "Tem certeza que deseja deletar esta postagem?"
+                          )
+                        }
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -230,7 +201,10 @@ export default function AdminAlbum() {
                   </p>
                   <div className="flex gap-2 flex-wrap">
                     {images.slice(0, 3).map((url: string, idx: number) => (
-                      <div key={idx} className="w-16 h-16 rounded overflow-hidden bg-foreground/10">
+                      <div
+                        key={idx}
+                        className="w-16 h-16 rounded overflow-hidden bg-foreground/10"
+                      >
                         <img
                           src={url}
                           alt={`Preview ${idx}`}

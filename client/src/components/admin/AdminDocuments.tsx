@@ -1,4 +1,4 @@
-import { trpc } from "@/lib/trpc";
+import { FileUploadField } from "@/components/admin/FileUploadField";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -7,8 +7,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -17,16 +15,24 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  FileText,
-  Plus,
-  Edit2,
-  Trash2,
-  Loader2,
-  ExternalLink,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useAdminCrud } from "@/hooks/useAdminCrud";
+import type { UploadedFileRef } from "@/lib/uploadFile";
+import { trpc } from "@/lib/trpc";
+import { Edit2, ExternalLink, FileText, Loader2, Plus, Trash2 } from "lucide-react";
+
+type DocumentForm = {
+  title: string;
+  description: string;
+  files: UploadedFileRef[];
+};
+
+const emptyForm: DocumentForm = {
+  title: "",
+  description: "",
+  files: [],
+};
 
 export default function AdminDocuments() {
   const {
@@ -35,132 +41,91 @@ export default function AdminDocuments() {
     refetch,
   } = trpc.documents.list.useQuery();
 
-  const createMutation = trpc. documents.create.useMutation();
+  const createMutation = trpc.documents.create.useMutation();
   const updateMutation = trpc.documents.update.useMutation();
   const deleteMutation = trpc.documents.delete.useMutation();
 
-  const [open, setOpen] = useState(false);
-
-  const [editingId, setEditingId] = useState<number | null>(null);
-
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    documentUrl: "",
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    try {
-      if (editingId) {
-        await updateMutation.mutateAsync({
-          id: editingId,
-          title: formData.title,
-          description: formData.description,
-          documentUrl: formData.documentUrl,
-        });
-
-        toast.success("Documento atualizado com sucesso!");
-      } else {
-        await createMutation.mutateAsync({
-          title: formData.title,
-          description: formData.description,
-          documentUrl: formData.documentUrl,
-        });
-
-        toast.success("Documento criado com sucesso!");
-      }
-
-      setOpen(false);
-
-      setFormData({
-        title: "",
-        description: "",
-        documentUrl: "",
-      });
-
-      setEditingId(null);
-
-      refetch();
-    } catch (error) {
-      toast.error("Erro ao salvar documento");
-    }
-  };
-
-  const handleEdit = (document: typeof documents[0]) => {
-    setFormData({
+  const {
+    open,
+    setOpen,
+    editingId,
+    formData,
+    setFormData,
+    openCreate,
+    openEdit,
+    handleSubmit,
+    handleDelete,
+    isSaving,
+  } = useAdminCrud<(typeof documents)[number], DocumentForm, any, any>({
+    emptyForm,
+    createMutation,
+    updateMutation,
+    deleteMutation,
+    refetch,
+    toCreatePayload: (form) => {
+      if (!form.files[0]) return null;
+      return {
+        title: form.title,
+        description: form.description,
+        fileId: form.files[0].id,
+      };
+    },
+    toUpdatePayload: (id, form) => {
+      if (!form.files[0]) return null;
+      return {
+        id,
+        title: form.title,
+        description: form.description,
+        fileId: form.files[0].id,
+      };
+    },
+    toEditForm: (document) => ({
       title: document.title,
       description: document.description || "",
-      documentUrl: document.documentUrl,
-    });
-
-    setEditingId(document.id);
-
-    setOpen(true);
-  };
-
-  const handleDelete = async (id: number) => {
-    if (confirm("Tem certeza que deseja deletar este documento?")) {
-      try {
-        await deleteMutation.mutateAsync(id);
-
-        toast.success("Documento deletado com sucesso!");
-
-        refetch();
-      } catch (error) {
-        toast.error("Erro ao deletar documento");
-      }
-    }
-  };
+      files: [
+        {
+          id: document.fileId,
+          url: document.documentUrl,
+          originalName: document.file.originalName,
+        },
+      ],
+    }),
+    labels: {
+      createSuccess: "Documento criado com sucesso!",
+      updateSuccess: "Documento atualizado com sucesso!",
+      deleteSuccess: "Documento deletado com sucesso!",
+      saveError: "Erro ao salvar documento",
+      deleteError: "Erro ao deletar documento",
+      validationError: "Envie o arquivo do documento",
+    },
+  });
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold">
-          Gerenciar Documentos
-        </h2>
+        <h2 className="text-2xl font-bold">Gerenciar Documentos</h2>
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button
-              onClick={() => {
-                setEditingId(null);
-
-                setFormData({
-                  title: "",
-                  description: "",
-                  documentUrl: "",
-                });
-              }}
-            >
+            <Button onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Novo Documento
             </Button>
           </DialogTrigger>
 
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
-                {editingId
-                  ? "Editar Documento"
-                  : "Criar Novo Documento"}
+                {editingId ? "Editar Documento" : "Criar Novo Documento"}
               </DialogTitle>
-
               <DialogDescription>
                 Preencha os dados do documento abaixo
               </DialogDescription>
             </DialogHeader>
 
-            <form
-              onSubmit={handleSubmit}
-              className="space-y-4"
-            >
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">
-                  Título
-                </label>
-
+                <label className="block text-sm font-medium mb-1">Título</label>
                 <Input
                   required
                   value={formData.title}
@@ -178,7 +143,6 @@ export default function AdminDocuments() {
                 <label className="block text-sm font-medium mb-1">
                   Descrição
                 </label>
-
                 <Textarea
                   value={formData.description}
                   onChange={(e) =>
@@ -192,24 +156,15 @@ export default function AdminDocuments() {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  URL do Documento PDF
-                </label>
-
-                <Input
-                  required
-                  type="url"
-                  value={formData.documentUrl}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      documentUrl: e.target.value,
-                    })
-                  }
-                  placeholder="https://example.com/documento.pdf"
-                />
-              </div>
+              <FileUploadField
+                label="Arquivo do documento"
+                required
+                folder="documents"
+                accept=".pdf,application/pdf"
+                value={formData.files}
+                onChange={(files) => setFormData({ ...formData, files })}
+                hint="Preferencialmente PDF"
+              />
 
               <div className="flex gap-2 justify-end">
                 <Button
@@ -222,16 +177,11 @@ export default function AdminDocuments() {
 
                 <Button
                   type="submit"
-                  disabled={
-                    createMutation.isPending ||
-                    updateMutation.isPending
-                  }
+                  disabled={isSaving || formData.files.length === 0}
                 >
-                  {createMutation.isPending ||
-                  updateMutation.isPending ? (
+                  {isSaving ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   ) : null}
-
                   {editingId ? "Atualizar" : "Criar"}
                 </Button>
               </div>
@@ -248,7 +198,6 @@ export default function AdminDocuments() {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <FileText className="w-12 h-12 text-foreground/30 mb-4" />
-
             <p className="text-foreground/60">
               Nenhum documento cadastrado ainda
             </p>
@@ -261,21 +210,14 @@ export default function AdminDocuments() {
               <CardHeader>
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
-                    <CardTitle>
-                      {document.title}
-                    </CardTitle>
-
+                    <CardTitle>{document.title}</CardTitle>
                     <CardDescription className="mt-1">
                       Documento PDF
                     </CardDescription>
                   </div>
 
                   <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      asChild
-                    >
+                    <Button size="sm" variant="outline" asChild>
                       <a
                         href={document.documentUrl}
                         target="_blank"
@@ -288,9 +230,7 @@ export default function AdminDocuments() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() =>
-                        handleEdit(document)
-                      }
+                      onClick={() => openEdit(document)}
                     >
                       <Edit2 className="w-4 h-4" />
                     </Button>
@@ -299,7 +239,10 @@ export default function AdminDocuments() {
                       size="sm"
                       variant="destructive"
                       onClick={() =>
-                        handleDelete(document.id)
+                        handleDelete(
+                          document.id,
+                          "Tem certeza que deseja deletar este documento?"
+                        )
                       }
                     >
                       <Trash2 className="w-4 h-4" />
@@ -310,18 +253,8 @@ export default function AdminDocuments() {
 
               <CardContent>
                 <p className="text-sm text-foreground/80 mb-4">
-                  {document.description ||
-                    "Sem descrição"}
+                  {document.description || "Sem descrição"}
                 </p>
-
-                <a
-                  href={document.documentUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-primary underline break-all"
-                >
-                  {document.documentUrl}
-                </a>
               </CardContent>
             </Card>
           ))}

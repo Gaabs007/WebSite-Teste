@@ -1,12 +1,5 @@
 import type { CookieOptions, Request } from "express";
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-function isIpAddress(host: string) {
-  // Basic IPv4 check and IPv6 presence detection.
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
-  return host.includes(":");
-}
+import { ENV } from "./env";
 
 export function getSessionCookieOptions(
   req: Request
@@ -31,11 +24,11 @@ export function getSessionCookieOptions(
   path: "/",
 
   sameSite:
-    process.env.NODE_ENV === "production"
+    ENV.isProduction
       ? "none"
       : "lax",
 
   secure:
-    process.env.NODE_ENV === "production",
+    ENV.isProduction,
 };
 }

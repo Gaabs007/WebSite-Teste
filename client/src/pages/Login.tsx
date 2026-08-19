@@ -2,44 +2,50 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { trpc } from "@/lib/trpc";
+import { TRPCClientError } from "@trpc/client";
 
 export default function Login() {
   const [, setLocation] = useLocation();
+  const utils = trpc.useUtils();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+
+  const loginMutation = trpc.auth.login.useMutation({
+    onSuccess: async (result) => {
+      utils.auth.me.setData(undefined, result.user);
+      await utils.auth.me.invalidate();
+      setLocation("/admin");
+    },
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    setLoading(true);
-        
+
     try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        credentials: "include", // 🔥 ESSENCIAL
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ username, password }),
-      });
-      if (!response.ok) {
+      await loginMutation.mutateAsync({ username, password });
+    } catch (err) {
+      if (err instanceof TRPCClientError && err.data?.code === "UNAUTHORIZED") {
         setError("Login inválido");
         return;
       }
-
-      setLocation("/admin");
-    } catch (err) {
       setError("Erro ao conectar com o servidor");
       console.error("Login error:", err);
-    } finally {
-      setLoading(false);
     }
   };
+
+  const loading = loginMutation.isPending;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-secondary/10 px-4">
@@ -49,7 +55,9 @@ export default function Login() {
             <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center text-primary-foreground font-bold">
               SI
             </div>
-            <span className="font-serif font-bold text-xl text-primary">Saberes Indígenas</span>
+            <span className="font-serif font-bold text-xl text-primary">
+              Saberes Indígenas
+            </span>
           </div>
           <CardTitle>Painel Administrativo</CardTitle>
           <CardDescription>Faça login com suas credenciais</CardDescription>
@@ -94,11 +102,7 @@ export default function Login() {
               />
             </div>
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={loading}
-            >
+            <Button type="submit" className="w-full" disabled={loading}>
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
